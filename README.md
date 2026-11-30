@@ -19,8 +19,8 @@ while a new one is being published. A failed request is retried four times, 30 s
 
 Versions are UTC build timestamps. `latest.json` records the archive's key, SHA-256 and sizes, the OSRM
 version, the algorithm, the dated source extract's URL and MD5, the build time, the time and peak memory of each
-stage, and the dataset's license and attribution. A reader must use the same
-`osrm-bindings` version as `osrm_version`, because the data format changes between releases.
+stage, and the dataset's license and attribution. The data format can change between releases. To load a dataset, use the
+`osrm-bindings` version recorded in `osrm_version`.
 
 Omitting files used only during preprocessing reduces the archive size by about a quarter. Every archive also contains a `NOTICE.txt` with the dataset's license, attribution and source extract.
 
