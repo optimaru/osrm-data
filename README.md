@@ -6,9 +6,10 @@ built nightly from [OpenStreetMap](https://www.openstreetmap.org) extracts.
 A nightly workflow checks every entry in [countries.yml](countries.yml). It rebuilds and publishes a
 dataset to S3 when the source extract, OSRM version or configured algorithm changes.
 
-Geofabrik's `-latest` link redirects to a dated file (`south-korea-261122.osm.pbf`). The job follows it once
-and reads the matching `.md5` file so it can verify the download against the checksum for that version, even
-while a new one is being published. A failed request is retried four times, 30 seconds to 4 minutes apart.
+Geofabrik's `-latest` link redirects to a dated file such as `south-korea-261122.osm.pbf`.
+The job resolves the link once, then downloads that file and its matching `.md5` checksum.
+Both downloads refer to the same version even if Geofabrik publishes a new extract during the build.
+The job retries a failed request up to four times, 30 seconds to 4 minutes apart.
 
 ## Published layout
 
@@ -28,16 +29,16 @@ Omitting files used only during preprocessing reduces the archive size by about 
 
 ```sh
 uv sync
-uv run python -m osrm_data build kr --workdir /tmp/osrm   # nothing leaves the machine until `publish`
+uv run python -m osrm_data build kr --workdir /tmp/osrm   # build locally without uploading
 uv run pytest -m "not e2e"                                # -m e2e runs the real toolchain on Monaco
 uv run --group precommit pre-commit run --all-files       # what CI runs: ruff, codespell, ty and all tests
 ```
 
 ## Add a country
 
-Add an entry to [countries.yml](countries.yml), then start the `nightly build` workflow by hand with
-the new code and `upload` disabled to check whether the build fits within the runner’s resource limits. The job summary shows the time and peak
-memory of each stage.
+Add an entry to [countries.yml](countries.yml), then run the `nightly build` workflow manually
+for the new code with `upload` disabled. Use the time and peak memory in the job summary to check
+whether each stage fits within the runner's limits.
 
 Use a code of 2 to 16 lowercase letters or digits, as required by osrm-server. Use the ISO country
 code, then the subdivision for a region (`usca`, `deby`), or a word where the subdivision has no code
