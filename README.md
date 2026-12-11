@@ -1,10 +1,9 @@
 # osrm-data
 
-Per-country [OSRM](https://project-osrm.org) road network datasets for car routing,
-built nightly from [OpenStreetMap](https://www.openstreetmap.org) extracts.
-
-A nightly workflow checks every entry in [countries.yml](countries.yml). It rebuilds and publishes a
-dataset to S3 when the source extract, OSRM version or configured algorithm changes.
+This repository publishes [OSRM](https://project-osrm.org) datasets for car routing, one per country.
+A nightly workflow checks every entry in [countries.yml](countries.yml) and rebuilds its dataset
+when the [OpenStreetMap](https://www.openstreetmap.org) extract, OSRM version or routing algorithm changes.
+It publishes the updated dataset to S3.
 
 Geofabrik's `-latest` link redirects to a dated file such as `south-korea-261122.osm.pbf`.
 The job resolves the link once, then downloads that file and its matching `.md5` checksum.
