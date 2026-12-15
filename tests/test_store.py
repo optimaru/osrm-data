@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import boto3
@@ -85,3 +86,53 @@ def test_prune_leaves_other_countries_alone(store):
     store.s3.put_object(Bucket=BUCKET, Key="kr2/20260101T000000Z/kr2.tar.zst", Body=b"x")
     assert store.prune("kr") == []
     assert store.s3.get_object(Bucket=BUCKET, Key="kr2/20260101T000000Z/kr2.tar.zst")
+
+
+def test_latest_passes_on_errors_other_than_a_missing_manifest(store):
+    from botocore.exceptions import ClientError
+
+    with pytest.raises(ClientError, match="NoSuchBucket"):
+        Store("no-such-bucket", client=store.s3).latest("kr")
+
+
+def test_a_manifest_published_before_profiles_existed_still_loads(store):
+    """Older manifests have no license, attribution or profile fields."""
+    old = {
+        "country": "kr",
+        "version": "20261001T000000Z",
+        "algorithm": "ch",
+        "osrm_version": "26.10.0",
+        "archive_key": "kr/20261001T000000Z/kr.tar.zst",
+        "archive_bytes": 1,
+        "archive_sha256": "x",
+        "dataset_bytes": 1,
+        "source_url": "u",
+        "source_md5": "abc",
+        "built_at": "t",
+        "stages": {},
+    }
+    store.s3.put_object(Bucket=BUCKET, Key="kr/latest.json", Body=json.dumps(old).encode())
+    manifest = store.latest("kr")
+    assert manifest is not None
+    assert (manifest.profile, manifest.key, manifest.license) == ("car", "kr", "ODbL-1.0")
+
+
+def test_a_manifest_records_the_archive_size_and_checksum(tmp_path):
+    archive = tmp_path / "kr.tar.zst"
+    archive.write_bytes(b"dataset")
+    manifest = manifest_for(
+        code="kr",
+        version="v1",
+        algorithm="mld",
+        osrm_version="26.10.0",
+        archive=archive,
+        dataset_bytes=10,
+        source_url="u",
+        source_md5="abc",
+        built_at="t",
+        stages={},
+        profile="motorcycle",
+    )
+    assert manifest.archive_bytes == 7
+    assert manifest.archive_sha256 == hashlib.sha256(b"dataset").hexdigest()
+    assert (manifest.key, manifest.archive_key) == ("motorcycle/kr", "motorcycle/kr/v1/kr.tar.zst")

@@ -8,6 +8,7 @@ osrm-server. This repository is public.
 ```sh
 uv sync
 uv run pytest -m "not e2e"                              # e2e runs the real OSRM toolchain on Monaco
+uv run pytest -m "not e2e" --cov --cov-report=term-missing   # coverage; CI fails below min-lines / min-functions
 uv run --group precommit pre-commit run --all-files     # what CI runs: ruff, codespell, ty, all tests
 uv run python -m osrm_data build kr --workdir /tmp/osrm # local build, uploads nothing
 ```

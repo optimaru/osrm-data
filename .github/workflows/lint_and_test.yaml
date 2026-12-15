@@ -1,6 +1,7 @@
 name: lint and test
 
-# The check list lives in .pre-commit-config.yaml and CI runs it as is.
+# The check list lives in .pre-commit-config.yaml and CI runs it as is. Its pytest hook writes
+# coverage/lcov.info, and the last step shows line and function coverage in the job summary.
 
 on:
   push:
@@ -28,3 +29,11 @@ jobs:
           cache-dependency-glob: uv.lock
       - name: Run checks
         run: uv run --group precommit pre-commit run --all-files
+      - name: Coverage
+        if: ${{ !cancelled() && hashFiles('coverage/lcov.info') != '' }}
+        uses: optimaru/.github/actions/coverage@main
+        with:
+          title: osrm-data
+          lcov: coverage/lcov.info
+          min-lines: 99
+          min-functions: 99

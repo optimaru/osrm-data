@@ -23,6 +23,7 @@ packages = ["src/osrm_data"]
 test = [
     "moto[s3]>=5,<6",
     "pytest>=8",
+    "pytest-cov>=6",
 ]
 precommit = [
     "pre-commit~=4.0",
@@ -45,3 +46,12 @@ extend-select = ["I"]
 
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
+
+[tool.coverage.run]
+source = ["osrm_data"]
+
+[tool.coverage.report]
+exclude_also = [
+    # The module's entry point runs as a script; tests call main() directly.
+    'if __name__ == "__main__":',
+]

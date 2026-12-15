@@ -34,7 +34,8 @@ repos:
         pass_filenames: false
       - id: pytest
         name: pytest
-        entry: uv run pytest -q
+        # Also writes coverage/lcov.info, which the CI workflow summarizes.
+        entry: uv run pytest -q --cov --cov-report=lcov:coverage/lcov.info
         language: system
         types: [python]
         pass_filenames: false
