@@ -29,9 +29,25 @@ Omitting files used only during preprocessing reduces the archive size by about 
 ```sh
 uv sync
 uv run python -m osrm_data build kr --workdir /tmp/osrm   # build locally without uploading
+uv run python -m osrm_data build kr --profile motorcycle --workdir /tmp/osrm   # another profile, see below
 uv run pytest -m "not e2e"                                # -m e2e runs the real toolchain on Monaco
 uv run --group precommit pre-commit run --all-files       # what CI runs: ruff, codespell, ty and all tests
 ```
+
+## Profiles
+
+A profile decides which ways a vehicle may use and how fast. The published datasets use OSRM's stock
+`car` profile. [profiles/motorcycle.lua](profiles/motorcycle.lua) is a motorcycle profile for delivery
+motorcycles: it loads the stock car profile of the pinned OSRM version and changes only what differs.
+
+- It reads `motorcycle`, then `motor_vehicle`, `vehicle` and `access` tags, and turn restrictions that name motorcycles.
+- It keeps off `motorway`, `motorway_link` and `motorroad=yes` ways unless they allow motorcycles
+  (`motorcycle` or `motor_vehicle` is `yes`, `designated` or `permissive`). Many countries keep small motorcycles off them.
+- It takes a 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg vehicle through size and weight limits, caps speeds at 80 km/h
+  and halves the U-turn penalty.
+
+Only the car profile is published: `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle`, which
+`publish` does not read, and refuses `--bucket`.
 
 ## Add a country
 

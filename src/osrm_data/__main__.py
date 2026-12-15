@@ -4,6 +4,8 @@ python -m osrm_data matrix                    print the countries as a JSON arra
 python -m osrm_data matrix --only "kr jp"     the same for a subset, rejecting unknown codes
 python -m osrm_data build kr --bucket NAME    build kr in the workdir if its extract changed
 python -m osrm_data build kr                  build without touching S3
+python -m osrm_data build kr --profile motorcycle
+                                              build another profile, locally only for now
 python -m osrm_data publish kr --bucket NAME  upload what build left in the workdir
 """
 
@@ -16,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from osrm_data.config import Country, load_countries
-from osrm_data.pipeline import OSRM_VERSION, build, resolve
+from osrm_data.pipeline import OSRM_VERSION, PROFILES, build, resolve
 from osrm_data.store import Manifest, Store, manifest_for
 
 COUNTRIES_FILE = Path(__file__).parents[2] / "countries.yml"
@@ -44,15 +46,16 @@ def summarize(country: Country, status: str, stages: dict[str, dict[str, float]]
             file.write(text)
 
 
-def run_build(country: Country, bucket: str | None, workdir: Path, force: bool) -> str:
-    target = workdir / country.code
+def run_build(country: Country, bucket: str | None, workdir: Path, force: bool, profile: str = "car") -> str:
+    # publish reads workdir/<code>, so another profile's build stays out of it.
+    target = workdir / (country.code if profile == "car" else f"{country.code}-{profile}")
     shutil.rmtree(target, ignore_errors=True)
     extract = resolve(country.url)
     if bucket and not force and is_current(Store(bucket).latest(country.code), country, extract.md5):
         summarize(country, "unchanged, skipped")
         return "skipped"
 
-    result = build(country, extract, target)
+    result = build(country, extract, target, profile)
     now = datetime.now(UTC)
     manifest = manifest_for(
         code=country.code,
@@ -99,6 +102,7 @@ def main() -> None:
     build_command.add_argument("--bucket", help="skip the build if this bucket holds the current extract")
     build_command.add_argument("--workdir", type=Path, default=Path("work"))
     build_command.add_argument("--force", action="store_true", help="rebuild even if the extract is unchanged")
+    build_command.add_argument("--profile", choices=PROFILES, default="car")
     publish_command = commands.add_parser("publish")
     publish_command.add_argument("code")
     publish_command.add_argument("--bucket", required=True)
@@ -112,7 +116,11 @@ def main() -> None:
             parser.error(f"unknown countries: {sorted(unknown)}")
         print(json.dumps(only or sorted(countries)))
     elif args.command == "build":
-        run_build(countries[args.code], args.bucket, args.workdir, args.force)
+        # The published layout has one dataset per country, the car one. Other profiles are built
+        # locally until it has a place for them.
+        if args.profile != "car" and args.bucket:
+            parser.error("only the car profile is published; build other profiles without --bucket")
+        run_build(countries[args.code], args.bucket, args.workdir, args.force, args.profile)
     else:
         run_publish(countries[args.code], args.bucket, args.workdir)
 

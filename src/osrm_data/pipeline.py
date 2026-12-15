@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import resource
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -20,7 +21,10 @@ import osrm
 from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, Country
 
 OSRM_VERSION = metadata.version("osrm-bindings")
-PROFILE = Path(osrm.__file__).parent / "share" / "profiles" / "car.lua"
+STOCK_PROFILES = Path(osrm.__file__).parent / "share" / "profiles"
+# Profiles of our own. Each builds on a stock profile it loads with `require`.
+OWN_PROFILES = Path(__file__).parents[2] / "profiles"
+PROFILES = ("car", "motorcycle")
 
 # Written by the preprocessing tools but never read when serving. Leaving them out
 # makes a dataset about a quarter smaller.
@@ -44,9 +48,9 @@ class Extract:
     md5: str
 
 
-def notice(country: Country, extract: Extract) -> str:
+def notice(country: Country, extract: Extract, profile: str = "car") -> str:
     return (
-        f"OSRM road network dataset for {country.name}, car profile.\n"
+        f"OSRM road network dataset for {country.name}, {profile} profile.\n"
         "\n"
         f"Derived from OpenStreetMap data, {DATA_ATTRIBUTION}\n"
         "(https://www.openstreetmap.org/copyright), and made available under the\n"
@@ -128,11 +132,25 @@ def _run_stage(name: str, *args: str | Path | int, stages: dict[str, dict[str, f
     }
 
 
-def build_dataset(country: Country, pbf: Path, threads: int) -> tuple[Path, dict[str, dict[str, float]]]:
+def profile_path(profile: str, workdir: Path) -> Path:
+    """The Lua file for a profile. One of ours is copied next to the stock profiles it requires."""
+    if profile not in PROFILES:
+        raise ValueError(f"unknown profile {profile!r}")
+    if (STOCK_PROFILES / f"{profile}.lua").exists():
+        return STOCK_PROFILES / f"{profile}.lua"
+    target = workdir / "profiles"
+    shutil.copytree(STOCK_PROFILES, target, dirs_exist_ok=True)
+    shutil.copy(OWN_PROFILES / f"{profile}.lua", target)
+    return target / f"{profile}.lua"
+
+
+def build_dataset(
+    country: Country, pbf: Path, threads: int, profile: str = "car"
+) -> tuple[Path, dict[str, dict[str, float]]]:
     """Runs the OSRM toolchain and returns the dataset base path and per-stage measurements."""
     stages: dict[str, dict[str, float]] = {}
     workdir = pbf.parent
-    _run_stage("extract", "-p", PROFILE, "-t", threads, pbf, stages=stages)
+    _run_stage("extract", "-p", profile_path(profile, workdir), "-t", threads, pbf, stages=stages)
     pbf.unlink()
 
     base = workdir / f"{country.code}.osrm"
@@ -165,12 +183,12 @@ def package(base: Path, archive: Path, threads: int, notice_text: str) -> int:
     return size
 
 
-def build(country: Country, extract: Extract, workdir: Path) -> Build:
+def build(country: Country, extract: Extract, workdir: Path, profile: str = "car") -> Build:
     workdir.mkdir(parents=True, exist_ok=True)
     threads = os.cpu_count() or 1
     pbf = workdir / f"{country.code}.osm.pbf"
     download(extract, pbf)
-    base, stages = build_dataset(country, pbf, threads)
+    base, stages = build_dataset(country, pbf, threads, profile)
     archive = workdir / f"{country.code}.tar.zst"
-    size = package(base, archive, threads, notice(country, extract))
+    size = package(base, archive, threads, notice(country, extract, profile))
     return Build(archive=archive, dataset_bytes=size, stages=stages)

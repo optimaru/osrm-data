@@ -80,7 +80,7 @@ def test_is_current(manifest, md5, expected):
 
 @pytest.fixture
 def bucket(monkeypatch):
-    def fake_build(country, extract, workdir):
+    def fake_build(country, extract, workdir, profile):
         workdir.mkdir(parents=True)
         archive = workdir / f"{country.code}.tar.zst"
         archive.write_bytes(b"dataset")
@@ -250,3 +250,60 @@ def test_built_archive_answers_queries(tmp_path, algorithm):
     coordinates = [(7.41337, 43.72956), (7.41546, 43.73077)]
     assert engine.Table(osrm.TableParameters(coordinates=coordinates))["code"] == "Ok"
     assert engine.Route(osrm.RouteParameters(coordinates=coordinates))["code"] == "Ok"
+
+
+# A motorway straight from west to east, and a residential detour around it.
+TOY_MAP = """<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+  <node id="1" lat="37.5000" lon="127.0000"/>
+  <node id="2" lat="37.5000" lon="127.0200"/>
+  <node id="3" lat="37.5100" lon="127.0000"/>
+  <node id="4" lat="37.5100" lon="127.0200"/>
+  <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="motorway"/>{motorway_tags}</way>
+  <way id="11"><nd ref="1"/><nd ref="3"/><nd ref="4"/><nd ref="2"/><tag k="highway" v="residential"/></way>
+</osm>
+"""
+
+
+def _toy_route_meters(tmp_path, profile, motorway_tags=""):
+    import osrm
+
+    workdir = tmp_path / profile
+    workdir.mkdir(parents=True)
+    (workdir / "toy.osm").write_text(TOY_MAP.format(motorway_tags=motorway_tags))
+    country = Country(code="toy", name="Toy", url="https://example.test/toy.osm.pbf", algorithm="ch")
+    base, _ = pipeline.build_dataset(country, workdir / "toy.osm", threads=1, profile=profile)
+    engine = osrm.OSRM(storage_config=str(base), algorithm="CH", use_shared_memory=False)
+    route = engine.Route(osrm.RouteParameters(coordinates=[(127.0005, 37.5), (127.0195, 37.5)]))
+    return route["routes"][0]["distance"]
+
+
+@pytest.mark.e2e
+def test_a_motorcycle_keeps_off_motorways_unless_allowed(tmp_path):
+    car = _toy_route_meters(tmp_path, "car")
+    assert car < 2000
+    assert _toy_route_meters(tmp_path, "motorcycle") > 2 * car
+    allowed = _toy_route_meters(tmp_path / "allowed", "motorcycle", '<tag k="motorcycle" v="yes"/>')
+    assert allowed < 2000
+
+
+def test_an_unknown_profile_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="unknown profile"):
+        pipeline.profile_path("truck", tmp_path)
+
+
+def test_another_profile_builds_where_publish_does_not_look(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "resolve", lambda url: EXTRACT)
+    seen = {}
+
+    def fake_build(country, extract, target, profile):
+        seen["target"], seen["profile"] = target, profile
+        target.mkdir(parents=True)
+        archive = target / "kr.tar.zst"
+        archive.write_bytes(b"x")
+        return Build(archive=archive, dataset_bytes=1)
+
+    monkeypatch.setattr(cli, "build", fake_build)
+    run_build(COUNTRY, None, tmp_path, force=False, profile="motorcycle")
+    assert seen == {"target": tmp_path / "kr-motorcycle", "profile": "motorcycle"}
+    assert run_publish(COUNTRY, "bucket", tmp_path) == "skipped"
