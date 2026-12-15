@@ -33,8 +33,13 @@ uv sync
 uv run python -m osrm_data build kr --workdir /tmp/osrm   # build locally without uploading
 uv run python -m osrm_data build kr --profile motorcycle --workdir /tmp/osrm   # another profile, see below
 uv run pytest -m "not e2e"                                # -m e2e runs the real toolchain on Monaco
+uv run pytest -m "not e2e" --cov --cov-report=term-missing   # line coverage per file, misses listed
 uv run --group precommit pre-commit run --all-files       # what CI runs: ruff, codespell, ty and all tests
 ```
+
+CI's pytest hook writes `coverage/lcov.info`, and the workflow's last step puts line and function coverage in the
+job summary. It fails when either falls below the minimum set there (`min-lines`, `min-functions`): raise those
+when coverage goes up. Only the `if __name__ == "__main__":` line is left out of the measurement.
 
 ## Profiles
 
