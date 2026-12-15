@@ -58,6 +58,29 @@ def test_prune_keeps_recent_versions_and_the_manifest(store, tmp_path):
     )
 
 
+def test_a_profile_has_its_own_versions(store, tmp_path):
+    archive = tmp_path / "kr.tar.zst"
+    archive.write_bytes(b"x")
+    common = dict(
+        algorithm="ch",
+        osrm_version="26.10.0",
+        archive=archive,
+        dataset_bytes=1,
+        source_url="u",
+        source_md5="abc",
+        built_at="t",
+        stages={},
+    )
+    car = store.publish(archive, manifest_for(code="kr", version="20261031T180000Z", **common))
+    for day in range(KEEP_VERSIONS + 1):
+        store.publish(archive, manifest_for(code="kr", version=f"2026110{day}T180000Z", profile="motorcycle", **common))
+    assert store.latest("kr") == car
+    assert store.latest("motorcycle/kr").version == f"2026110{KEEP_VERSIONS}T180000Z"
+    keys = {item["Key"] for item in store.s3.list_objects_v2(Bucket=BUCKET)["Contents"]}
+    assert sum(key.startswith("motorcycle/kr/2026") for key in keys) == KEEP_VERSIONS
+    assert car.archive_key in keys
+
+
 def test_prune_leaves_other_countries_alone(store):
     store.s3.put_object(Bucket=BUCKET, Key="kr2/20260101T000000Z/kr2.tar.zst", Body=b"x")
     assert store.prune("kr") == []

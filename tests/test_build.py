@@ -1,5 +1,6 @@
 import hashlib
 import http.server
+import json
 import tarfile
 import threading
 import urllib.error
@@ -80,7 +81,7 @@ def test_is_current(manifest, md5, expected):
 
 @pytest.fixture
 def bucket(monkeypatch):
-    def fake_build(country, extract, workdir):
+    def fake_build(country, extract, workdir, profile):
         workdir.mkdir(parents=True)
         archive = workdir / f"{country.code}.tar.zst"
         archive.write_bytes(b"dataset")
@@ -250,3 +251,87 @@ def test_built_archive_answers_queries(tmp_path, algorithm):
     coordinates = [(7.41337, 43.72956), (7.41546, 43.73077)]
     assert engine.Table(osrm.TableParameters(coordinates=coordinates))["code"] == "Ok"
     assert engine.Route(osrm.RouteParameters(coordinates=coordinates))["code"] == "Ok"
+
+
+# A motorway straight from west to east, and a residential detour around it.
+TOY_MAP = """<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+  <node id="1" lat="37.5000" lon="127.0000"/>
+  <node id="2" lat="37.5000" lon="127.0200"/>
+  <node id="3" lat="37.5100" lon="127.0000"/>
+  <node id="4" lat="37.5100" lon="127.0200"/>
+  <way id="10"><nd ref="1"/><nd ref="2"/><tag k="highway" v="motorway"/>{motorway_tags}</way>
+  <way id="11"><nd ref="1"/><nd ref="3"/><nd ref="4"/><nd ref="2"/><tag k="highway" v="residential"/></way>
+</osm>
+"""
+
+
+def _toy_route_meters(tmp_path, profile, motorway_tags=""):
+    import osrm
+
+    workdir = tmp_path / profile
+    workdir.mkdir(parents=True)
+    (workdir / "toy.osm").write_text(TOY_MAP.format(motorway_tags=motorway_tags))
+    country = Country(code="toy", name="Toy", url="https://example.test/toy.osm.pbf", algorithm="ch")
+    base, _ = pipeline.build_dataset(country, workdir / "toy.osm", threads=1, profile=profile)
+    engine = osrm.OSRM(storage_config=str(base), algorithm="CH", use_shared_memory=False)
+    route = engine.Route(osrm.RouteParameters(coordinates=[(127.0005, 37.5), (127.0195, 37.5)]))
+    return route["routes"][0]["distance"]
+
+
+@pytest.mark.e2e
+def test_a_motorcycle_keeps_off_motorways_unless_allowed(tmp_path):
+    car = _toy_route_meters(tmp_path, "car")
+    assert car < 2000
+    assert _toy_route_meters(tmp_path, "motorcycle") > 2 * car
+    allowed = _toy_route_meters(tmp_path / "allowed", "motorcycle", '<tag k="motorcycle" v="yes"/>')
+    assert allowed < 2000
+
+
+def test_an_unknown_profile_is_refused(tmp_path):
+    with pytest.raises(ValueError, match="unknown profile"):
+        pipeline.profile_path("truck", tmp_path)
+
+
+def test_each_profile_is_built_and_published_on_its_own(bucket, tmp_path):
+    assert run_build(COUNTRY, bucket, tmp_path, force=False, profile="motorcycle") == "built"
+    # The car dataset was not built, so there is nothing for it to publish.
+    assert run_publish(COUNTRY, bucket, tmp_path) == "skipped"
+    assert run_publish(COUNTRY, bucket, tmp_path, profile="motorcycle") == "published"
+
+    store = Store(bucket)
+    assert store.latest("kr") is None
+    motorcycle = store.latest("motorcycle/kr")
+    assert motorcycle is not None and motorcycle.profile == "motorcycle"
+    assert motorcycle.archive_key.startswith("motorcycle/kr/")
+    # Its manifest does not make the car build look current.
+    assert run_build(COUNTRY, bucket, tmp_path, force=False) == "built"
+
+
+def test_the_matrix_lists_every_profile_of_a_country(capsys, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["osrm_data", "matrix", "--only", "kr mc"])
+    countries = {
+        "kr": Country(code="kr", name="x", url="u", algorithm="ch", profiles=("car", "motorcycle")),
+        "mc": Country(code="mc", name="x", url="u", algorithm="ch"),
+    }
+    monkeypatch.setattr(cli, "load_countries", lambda path: countries)
+    cli.main()
+    assert json.loads(capsys.readouterr().out) == [
+        {"country": "kr", "profile": "car"},
+        {"country": "kr", "profile": "motorcycle"},
+        {"country": "mc", "profile": "car"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ("{code: motorcycle, name: x, extract: x}", "profile name"),
+        ("{code: kr, name: x, extract: x, profiles: [truck]}", "unknown profiles"),
+    ],
+)
+def test_a_bad_profile_entry_is_refused(tmp_path, entry, message):
+    path = tmp_path / "countries.yml"
+    path.write_text(f"source: https://example.test\nalgorithm: ch\ncountries:\n  - {entry}\n")
+    with pytest.raises(ValueError, match=message):
+        load_countries(path)

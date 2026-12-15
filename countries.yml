@@ -4,6 +4,7 @@
 #   name       display name
 #   extract    path of the extract under `source`, without `-latest.osm.pbf`
 #   algorithm  optional, overrides `algorithm` below
+#   profiles   optional, overrides `profiles` below
 #
 # A country too large for a hosted runner is built as regions, each with its own
 # code. A route cannot cross from one region to another, see "Capacity" in the README.
@@ -11,10 +12,15 @@ source: https://download.geofabrik.de
 # ch answers distance matrices about five times faster than mld, and a matrix is
 # what the route optimizer asks for. mld preprocesses about ten times faster.
 algorithm: ch
+# Each profile is a dataset of its own: car is OSRM's stock profile, motorcycle is
+# profiles/motorcycle.lua. Another profile doubles a country's build and its memory on
+# the server, so it is listed only where it is used.
+profiles: [car]
 countries:
   - code: kr
     name: South Korea
     extract: asia/south-korea
+    profiles: [car, motorcycle]
   - code: my
     name: Malaysia, Singapore and Brunei
     extract: asia/malaysia-singapore-brunei
@@ -39,6 +45,7 @@ countries:
   - code: jp
     name: Japan
     extract: asia/japan
+    profiles: [car, motorcycle]
   # Middle East and Central Asia.
   - code: gcc
     name: Gulf Cooperation Council

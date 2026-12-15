@@ -1,7 +1,8 @@
 # osrm-data
 
-This repository publishes [OSRM](https://project-osrm.org) datasets for car routing, one per country.
-A nightly workflow checks each country in [countries.yml](countries.yml). It rebuilds the dataset and
+This repository publishes [OSRM](https://project-osrm.org) datasets for car routing, one per country, and
+for motorcycle routing where [countries.yml](countries.yml) lists it (see "Profiles").
+A nightly workflow checks each country and profile in countries.yml. It rebuilds the dataset and
 publishes it to S3 when the [OpenStreetMap](https://www.openstreetmap.org) extract, OSRM version
 or routing algorithm changes.
 
@@ -15,10 +16,11 @@ The job retries a failed request up to four times, 30 seconds to 4 minutes apart
 ```
 <code>/latest.json                 manifest, written last
 <code>/<version>/<code>.tar.zst    immutable dataset (the three most recent versions are retained)
+<profile>/<code>/...               the same for a profile other than car, such as motorcycle/kr/latest.json
 ```
 
 Versions are UTC build timestamps. `latest.json` records the archive's key, SHA-256 and sizes, the OSRM
-version, the algorithm, the dated source extract's URL and MD5, the build time, the time and peak memory of each
+version, the algorithm, the profile, the dated source extract's URL and MD5, the build time, the time and peak memory of each
 stage, and the dataset's license and attribution. The data format can change between releases. To load a dataset, use the
 `osrm-bindings` version recorded in `osrm_version`.
 
@@ -29,9 +31,28 @@ Omitting files used only during preprocessing reduces the archive size by about 
 ```sh
 uv sync
 uv run python -m osrm_data build kr --workdir /tmp/osrm   # build locally without uploading
+uv run python -m osrm_data build kr --profile motorcycle --workdir /tmp/osrm   # another profile, see below
 uv run pytest -m "not e2e"                                # -m e2e runs the real toolchain on Monaco
 uv run --group precommit pre-commit run --all-files       # what CI runs: ruff, codespell, ty and all tests
 ```
+
+## Profiles
+
+A profile decides which ways a vehicle may use and how fast. The published datasets use OSRM's stock
+`car` profile. [profiles/motorcycle.lua](profiles/motorcycle.lua) is a motorcycle profile for delivery
+motorcycles: it loads the stock car profile of the pinned OSRM version and changes only what differs.
+
+- It reads `motorcycle`, then `motor_vehicle`, `vehicle` and `access` tags, and turn restrictions that name motorcycles.
+- It keeps off `motorway`, `motorway_link` and `motorroad=yes` ways unless they allow motorcycles
+  (`motorcycle` or `motor_vehicle` is `yes`, `designated` or `permissive`). Many countries keep small motorcycles off them.
+- It takes a 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg vehicle through size and weight limits, caps speeds at 80 km/h
+  and halves the U-turn penalty.
+
+Each profile is a dataset of its own, built by a job of its own and published under its own prefix. A country
+gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car]`); South Korea and Japan also get
+`motorcycle`. Another profile doubles a country's build time and the memory it takes on osrm-server.
+Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle`
+uploads it.
 
 ## Add a country
 
