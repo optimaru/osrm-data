@@ -18,13 +18,12 @@ from pathlib import Path
 
 import osrm
 
-from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, Country
+from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, PROFILES, Country
 
 OSRM_VERSION = metadata.version("osrm-bindings")
 STOCK_PROFILES = Path(osrm.__file__).parent / "share" / "profiles"
 # Profiles of our own. Each builds on a stock profile it loads with `require`.
 OWN_PROFILES = Path(__file__).parents[2] / "profiles"
-PROFILES = ("car", "motorcycle")
 
 # Written by the preprocessing tools but never read when serving. Leaving them out
 # makes a dataset about a quarter smaller.

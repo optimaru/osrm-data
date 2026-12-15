@@ -1,6 +1,6 @@
 # osrm-data
 
-Nightly per-country OSRM datasets (car profile) built from Geofabrik extracts and published to S3 for
+Nightly per-country OSRM datasets (car profile, plus motorcycle where countries.yml lists it) built from Geofabrik extracts and published to S3 for
 osrm-server. This repository is public.
 
 ## Commands

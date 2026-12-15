@@ -1,7 +1,8 @@
 # osrm-data
 
-This repository publishes [OSRM](https://project-osrm.org) datasets for car routing, one per country.
-A nightly workflow checks each country in [countries.yml](countries.yml). It rebuilds the dataset and
+This repository publishes [OSRM](https://project-osrm.org) datasets for car routing, one per country, and
+for motorcycle routing where [countries.yml](countries.yml) lists it (see "Profiles").
+A nightly workflow checks each country and profile in countries.yml. It rebuilds the dataset and
 publishes it to S3 when the [OpenStreetMap](https://www.openstreetmap.org) extract, OSRM version
 or routing algorithm changes.
 
@@ -15,10 +16,11 @@ The job retries a failed request up to four times, 30 seconds to 4 minutes apart
 ```
 <code>/latest.json                 manifest, written last
 <code>/<version>/<code>.tar.zst    immutable dataset (the three most recent versions are retained)
+<profile>/<code>/...               the same for a profile other than car, such as motorcycle/kr/latest.json
 ```
 
 Versions are UTC build timestamps. `latest.json` records the archive's key, SHA-256 and sizes, the OSRM
-version, the algorithm, the dated source extract's URL and MD5, the build time, the time and peak memory of each
+version, the algorithm, the profile, the dated source extract's URL and MD5, the build time, the time and peak memory of each
 stage, and the dataset's license and attribution. The data format can change between releases. To load a dataset, use the
 `osrm-bindings` version recorded in `osrm_version`.
 
@@ -46,8 +48,11 @@ motorcycles: it loads the stock car profile of the pinned OSRM version and chang
 - It takes a 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg vehicle through size and weight limits, caps speeds at 80 km/h
   and halves the U-turn penalty.
 
-Only the car profile is published: `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle`, which
-`publish` does not read, and refuses `--bucket`.
+Each profile is a dataset of its own, built by a job of its own and published under its own prefix. A country
+gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car]`); South Korea and Japan also get
+`motorcycle`. Another profile doubles a country's build time and the memory it takes on osrm-server.
+Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle`
+uploads it.
 
 ## Add a country
 

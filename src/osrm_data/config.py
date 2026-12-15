@@ -7,6 +7,8 @@ from pathlib import Path
 import yaml
 
 ALGORITHMS = ("ch", "mld")
+# car is OSRM's stock profile; the others are in profiles/.
+PROFILES = ("car", "motorcycle")
 # osrm-server puts a code in URLs and S3 keys and accepts only this shape.
 CODE = re.compile(r"[a-z0-9]{2,16}")
 
@@ -24,6 +26,12 @@ class Country:
     name: str
     url: str
     algorithm: str
+    profiles: tuple[str, ...] = ("car",)
+
+
+def dataset_key(code: str, profile: str) -> str:
+    """Where a dataset lives in the bucket: `kr` for the car profile, `motorcycle/kr` for another."""
+    return code if profile == "car" else f"{profile}/{code}"
 
 
 def load_countries(path: Path) -> dict[str, Country]:
@@ -39,10 +47,17 @@ def load_countries(path: Path) -> dict[str, Country]:
             raise ValueError(f"{code}: unknown algorithm {algorithm!r}")
         if code in countries:
             raise ValueError(f"{code}: listed twice")
+        # A profile's datasets sit under a top-level prefix named after it.
+        if code in PROFILES:
+            raise ValueError(f"{code}: a code cannot be a profile name")
+        profiles = tuple(entry.get("profiles", raw.get("profiles", ["car"])))
+        if unknown := set(profiles) - set(PROFILES):
+            raise ValueError(f"{code}: unknown profiles {sorted(unknown)}")
         countries[code] = Country(
             code=code,
             name=entry["name"],
             url=f"{source}/{entry['extract']}-latest.osm.pbf",
             algorithm=algorithm,
+            profiles=profiles,
         )
     return countries

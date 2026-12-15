@@ -1,5 +1,6 @@
 import hashlib
 import http.server
+import json
 import tarfile
 import threading
 import urllib.error
@@ -292,18 +293,45 @@ def test_an_unknown_profile_is_refused(tmp_path):
         pipeline.profile_path("truck", tmp_path)
 
 
-def test_another_profile_builds_where_publish_does_not_look(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, "resolve", lambda url: EXTRACT)
-    seen = {}
+def test_each_profile_is_built_and_published_on_its_own(bucket, tmp_path):
+    assert run_build(COUNTRY, bucket, tmp_path, force=False, profile="motorcycle") == "built"
+    # The car dataset was not built, so there is nothing for it to publish.
+    assert run_publish(COUNTRY, bucket, tmp_path) == "skipped"
+    assert run_publish(COUNTRY, bucket, tmp_path, profile="motorcycle") == "published"
 
-    def fake_build(country, extract, target, profile):
-        seen["target"], seen["profile"] = target, profile
-        target.mkdir(parents=True)
-        archive = target / "kr.tar.zst"
-        archive.write_bytes(b"x")
-        return Build(archive=archive, dataset_bytes=1)
+    store = Store(bucket)
+    assert store.latest("kr") is None
+    motorcycle = store.latest("motorcycle/kr")
+    assert motorcycle is not None and motorcycle.profile == "motorcycle"
+    assert motorcycle.archive_key.startswith("motorcycle/kr/")
+    # Its manifest does not make the car build look current.
+    assert run_build(COUNTRY, bucket, tmp_path, force=False) == "built"
 
-    monkeypatch.setattr(cli, "build", fake_build)
-    run_build(COUNTRY, None, tmp_path, force=False, profile="motorcycle")
-    assert seen == {"target": tmp_path / "kr-motorcycle", "profile": "motorcycle"}
-    assert run_publish(COUNTRY, "bucket", tmp_path) == "skipped"
+
+def test_the_matrix_lists_every_profile_of_a_country(capsys, monkeypatch):
+    monkeypatch.setattr("sys.argv", ["osrm_data", "matrix", "--only", "kr mc"])
+    countries = {
+        "kr": Country(code="kr", name="x", url="u", algorithm="ch", profiles=("car", "motorcycle")),
+        "mc": Country(code="mc", name="x", url="u", algorithm="ch"),
+    }
+    monkeypatch.setattr(cli, "load_countries", lambda path: countries)
+    cli.main()
+    assert json.loads(capsys.readouterr().out) == [
+        {"country": "kr", "profile": "car"},
+        {"country": "kr", "profile": "motorcycle"},
+        {"country": "mc", "profile": "car"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        ("{code: motorcycle, name: x, extract: x}", "profile name"),
+        ("{code: kr, name: x, extract: x, profiles: [truck]}", "unknown profiles"),
+    ],
+)
+def test_a_bad_profile_entry_is_refused(tmp_path, entry, message):
+    path = tmp_path / "countries.yml"
+    path.write_text(f"source: https://example.test\nalgorithm: ch\ncountries:\n  - {entry}\n")
+    with pytest.raises(ValueError, match=message):
+        load_countries(path)
