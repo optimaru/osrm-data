@@ -57,8 +57,9 @@ motorcycles: it loads the stock car profile of the pinned OSRM version and chang
   and halves the U-turn penalty.
 
 Each profile is a dataset of its own, built by a job of its own and published under its own prefix. A country
-gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car]`); South Korea and Japan also get
-`motorcycle`. Another profile doubles a country's build time and the memory it takes on osrm-server.
+gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`), so every country gets both.
+The nightly build has a job per country and profile, about twice as many as with car alone, and osrm-server holds each
+profile's dataset in memory only while it is used.
 Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle`
 uploads it.
 

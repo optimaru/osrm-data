@@ -13,14 +13,13 @@ source: https://download.geofabrik.de
 # what the route optimizer asks for. mld preprocesses about ten times faster.
 algorithm: ch
 # Each profile is a dataset of its own: car is OSRM's stock profile, motorcycle is
-# profiles/motorcycle.lua. Another profile doubles a country's build and its memory on
-# the server, so it is listed only where it is used.
-profiles: [car]
+# profiles/motorcycle.lua. Every country gets both; a country can narrow them with its own
+# `profiles`. Each profile is a job of its own in the nightly build.
+profiles: [car, motorcycle]
 countries:
   - code: kr
     name: South Korea
     extract: asia/south-korea
-    profiles: [car, motorcycle]
   - code: my
     name: Malaysia, Singapore and Brunei
     extract: asia/malaysia-singapore-brunei
@@ -45,7 +44,6 @@ countries:
   - code: jp
     name: Japan
     extract: asia/japan
-    profiles: [car, motorcycle]
   # Middle East and Central Asia.
   - code: gcc
     name: Gulf Cooperation Council
