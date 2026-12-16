@@ -1,8 +1,7 @@
 # osrm-data
 
-This repository builds and publishes [OSRM](https://project-osrm.org) road-network datasets for car routing,
-one per country or region, and for motorcycle routing where [countries.yml](countries.yml) lists it (see
-"Profiles"). When the [optimaru](https://optimaru.com) API is set up to use optimaru's routing server, that
+This repository builds and publishes [OSRM](https://project-osrm.org) road-network datasets for car and
+motorcycle routing, one of each per country or region in [countries.yml](countries.yml) (see "Profiles"). When the [optimaru](https://optimaru.com) API is set up to use optimaru's routing server, that
 server loads these datasets to give road-network travel-time and distance matrices and route geometry for
 vehicle routing and delivery planning.
 A nightly workflow checks each country and profile in countries.yml. It rebuilds the dataset and
@@ -57,8 +56,9 @@ motorcycles: it loads the stock car profile of the pinned OSRM version and chang
   and halves the U-turn penalty.
 
 Each profile is a dataset of its own, built by a job of its own and published under its own prefix. A country
-gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car]`); South Korea and Japan also get
-`motorcycle`. Another profile doubles a country's build time and the memory it takes on osrm-server.
+gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`), so every country gets both.
+The nightly build has a job per country and profile, about twice as many as with car alone, and osrm-server holds each
+profile's dataset in memory only while it is used.
 Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle`
 uploads it.
 
