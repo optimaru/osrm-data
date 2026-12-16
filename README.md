@@ -1,8 +1,7 @@
 # osrm-data
 
-This repository builds and publishes [OSRM](https://project-osrm.org) road-network datasets for car routing,
-one per country or region, and for motorcycle routing where [countries.yml](countries.yml) lists it (see
-"Profiles"). When the [optimaru](https://optimaru.com) API is set up to use optimaru's routing server, that
+This repository builds and publishes [OSRM](https://project-osrm.org) road-network datasets for car and
+motorcycle routing, one of each per country or region in [countries.yml](countries.yml) (see "Profiles"). When the [optimaru](https://optimaru.com) API is set up to use optimaru's routing server, that
 server loads these datasets to give road-network travel-time and distance matrices and route geometry for
 vehicle routing and delivery planning.
 A nightly workflow checks each country and profile in countries.yml. It rebuilds the dataset and
