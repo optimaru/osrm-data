@@ -79,6 +79,16 @@ def test_is_current(manifest, md5, expected):
     assert is_current(manifest, COUNTRY, md5) is expected
 
 
+def test_a_change_to_our_own_profile_rebuilds_its_datasets():
+    built = _manifest(profile="motorcycle", profile_sha256=pipeline.profile_digest("motorcycle"))
+    assert is_current(built, COUNTRY, "abc", "motorcycle")
+    # Published before the profile was hashed, or with an older profile.
+    assert not is_current(_manifest(profile="motorcycle"), COUNTRY, "abc", "motorcycle")
+    assert not is_current(_manifest(profile="motorcycle", profile_sha256="old"), COUNTRY, "abc", "motorcycle")
+    # The stock car profile has no digest: it changes with the OSRM version.
+    assert pipeline.profile_digest("car") == ""
+
+
 @pytest.fixture
 def bucket(monkeypatch):
     def fake_build(country, extract, workdir, profile):
@@ -286,6 +296,53 @@ def test_a_motorcycle_keeps_off_motorways_unless_allowed(tmp_path):
     assert _toy_route_meters(tmp_path, "motorcycle") > 2 * car
     allowed = _toy_route_meters(tmp_path / "allowed", "motorcycle", '<tag k="motorcycle" v="yes"/>')
     assert allowed < 2000
+
+
+# A primary road with a traffic light every 250 m, and a residential street 55 m north of it that
+# runs alongside and joins it at both ends: 6% longer, no lights.
+SIDE_STREET_MAP = """<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+{nodes}
+  <way id="10">{primary}<tag k="highway" v="primary"/><tag k="maxspeed" v="60"/></way>
+  <way id="11"><nd ref="1"/>{side}<nd ref="{last}"/><tag k="highway" v="residential"/></way>
+</osm>
+"""
+
+
+def _side_street_route(tmp_path, profile):
+    import osrm
+
+    lights = 7
+    step = 0.0028  # about 250 m of longitude here
+    nodes, primary, side = [], [], []
+    for index in range(lights + 2):
+        lng = 127 + index * step
+        signal = '<tag k="highway" v="traffic_signals"/>' if 0 < index <= lights else ""
+        nodes.append(f'  <node id="{index + 1}" lat="37.5" lon="{lng}">{signal}</node>')
+        nodes.append(f'  <node id="{index + 101}" lat="37.5005" lon="{lng}"/>')
+        primary.append(f'<nd ref="{index + 1}"/>')
+        side.append(f'<nd ref="{index + 101}"/>')
+    last = lights + 2
+    workdir = tmp_path / profile
+    workdir.mkdir(parents=True)
+    osm = SIDE_STREET_MAP.format(nodes="\n".join(nodes), primary="".join(primary), side="".join(side), last=last)
+    (workdir / "toy.osm").write_text(osm)
+    country = Country(code="toy", name="Toy", url="https://example.test/toy.osm.pbf", algorithm="ch")
+    base, _ = pipeline.build_dataset(country, workdir / "toy.osm", threads=1, profile=profile)
+    engine = osrm.OSRM(storage_config=str(base), algorithm="CH", use_shared_memory=False)
+    end = 127 + (lights + 1) * step
+    route = engine.Route(osrm.RouteParameters(coordinates=[(127.0, 37.5), (end, 37.5)]))
+    return route["routes"][0]
+
+
+@pytest.mark.e2e
+def test_a_motorcycle_takes_the_side_street_a_car_drives_past(tmp_path):
+    car = _side_street_route(tmp_path, "car")
+    motorcycle = _side_street_route(tmp_path, "motorcycle")
+    assert motorcycle["distance"] > car["distance"] * 1.04
+    # Slower than a car on the open road, and through town no faster than about 30 km/h.
+    assert motorcycle["duration"] > car["duration"]
+    assert motorcycle["distance"] / motorcycle["duration"] * 3.6 < 30
 
 
 def test_an_unknown_profile_is_refused(tmp_path):

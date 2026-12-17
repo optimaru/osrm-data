@@ -5,8 +5,8 @@ motorcycle routing, one of each per country or region in [countries.yml](countri
 server loads these datasets to give road-network travel-time and distance matrices and route geometry for
 vehicle routing and delivery planning.
 A nightly workflow checks each country and profile in countries.yml. It rebuilds the dataset and
-publishes it to S3 when the [OpenStreetMap](https://www.openstreetmap.org) extract, OSRM version
-or routing algorithm changes.
+publishes it to S3 when the [OpenStreetMap](https://www.openstreetmap.org) extract, OSRM version,
+routing algorithm or one of our own profiles (by its SHA-256, `profile_sha256` in the manifest) changes.
 
 Geofabrik's `-latest` link redirects to a dated file such as `south-korea-261122.osm.pbf`.
 The job resolves the link once, then downloads that file and its matching `.md5` checksum.
@@ -54,6 +54,11 @@ motorcycles: it loads the stock car profile of the pinned OSRM version and chang
   (`motorcycle` or `motor_vehicle` is `yes`, `designated` or `permissive`). Many countries keep small motorcycles off them.
 - It takes a 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg vehicle through size and weight limits, caps speeds at 80 km/h
   and halves the U-turn penalty.
+- It routes like a delivery motorcycle in town, which goes little faster on a main road than down a side street: main
+  roads get lower speeds than the car's (primary 40 km/h, secondary 35, tertiary 32) and keep to them whatever the
+  speed limit, side streets higher ones (residential and unclassified 28, service 20, living street 18), each traffic
+  light costs 15 seconds instead of 2, and alleys are not penalized. On a test map with a lit primary road and a
+  residential street alongside it, the car keeps to the primary road and the motorcycle takes the side street.
 
 Each profile is a dataset of its own, built by a job of its own and published under its own prefix. A country
 gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`), so every country gets both.
@@ -183,6 +188,7 @@ derived from them stays under the ODbL. Each `latest.json` and each archive's `N
 and attribution.
 
 The extracts come from [Geofabrik](https://download.geofabrik.de)'s download server. A dataset is rebuilt from
-its extract with the unmodified car profile that ships with `osrm-bindings`, so the manifest's `source_url`,
-`source_md5`, `osrm_version` and `algorithm` together with this repository are enough to reproduce it.
+its extract with the unmodified car profile that ships with `osrm-bindings`, or for a motorcycle dataset with
+[profiles/motorcycle.lua](profiles/motorcycle.lua) on top of it, so the manifest's `source_url`, `source_md5`,
+`osrm_version`, `algorithm` and `profile_sha256` together with this repository are enough to reproduce it.
 [OSRM](https://github.com/Project-OSRM/osrm-backend) and its profiles are under the BSD 2-Clause License.

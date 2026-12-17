@@ -46,6 +46,8 @@ class Manifest:
     license: str = DATA_LICENSE
     attribution: str = DATA_ATTRIBUTION
     profile: str = "car"
+    # SHA-256 of our own profile file (`pipeline.profile_digest`), empty for a stock profile.
+    profile_sha256: str = ""
 
     @property
     def key(self) -> str:
@@ -118,6 +120,7 @@ def manifest_for(
     built_at: str,
     stages: dict[str, dict[str, float]],
     profile: str = "car",
+    profile_sha256: str = "",
 ) -> Manifest:
     return Manifest(
         country=code,
@@ -133,4 +136,5 @@ def manifest_for(
         built_at=built_at,
         stages=stages,
         profile=profile,
+        profile_sha256=profile_sha256,
     )
