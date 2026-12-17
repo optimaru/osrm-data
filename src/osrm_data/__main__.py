@@ -18,19 +18,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from osrm_data.config import PROFILES, Country, dataset_key, load_countries
-from osrm_data.pipeline import OSRM_VERSION, build, resolve
+from osrm_data.pipeline import OSRM_VERSION, build, profile_digest, resolve
 from osrm_data.store import Manifest, Store, manifest_for
 
 COUNTRIES_FILE = Path(__file__).parents[2] / "countries.yml"
 MANIFEST_FILE = "manifest.json"
 
 
-def is_current(manifest: Manifest | None, country: Country, md5: str) -> bool:
+def is_current(manifest: Manifest | None, country: Country, md5: str, profile: str = "car") -> bool:
     return (
         manifest is not None
         and manifest.source_md5 == md5
         and manifest.algorithm == country.algorithm
         and manifest.osrm_version == OSRM_VERSION
+        and manifest.profile_sha256 == profile_digest(profile)
     )
 
 
@@ -57,7 +58,7 @@ def run_build(country: Country, bucket: str | None, workdir: Path, force: bool, 
     shutil.rmtree(target, ignore_errors=True)
     extract = resolve(country.url)
     latest = Store(bucket).latest(dataset_key(country.code, profile)) if bucket else None
-    if bucket and not force and is_current(latest, country, extract.md5):
+    if bucket and not force and is_current(latest, country, extract.md5, profile):
         summarize(country, "unchanged, skipped", profile=profile)
         return "skipped"
 
@@ -75,6 +76,7 @@ def run_build(country: Country, bucket: str | None, workdir: Path, force: bool, 
         built_at=now.isoformat(),
         stages=result.stages,
         profile=profile,
+        profile_sha256=profile_digest(profile),
     )
     text = json.dumps(asdict(manifest), indent=2)
     print(text)

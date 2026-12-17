@@ -131,6 +131,13 @@ def _run_stage(name: str, *args: str | Path | int, stages: dict[str, dict[str, f
     }
 
 
+def profile_digest(profile: str) -> str:
+    """SHA-256 of a profile of our own, so a change to it rebuilds its datasets. A stock profile changes only
+    with the OSRM version, which the manifest already records, so it has none."""
+    own = OWN_PROFILES / f"{profile}.lua"
+    return hashlib.sha256(own.read_bytes()).hexdigest() if own.exists() else ""
+
+
 def profile_path(profile: str, workdir: Path) -> Path:
     """The Lua file for a profile. One of ours is copied next to the stock profiles it requires."""
     if profile not in PROFILES:
