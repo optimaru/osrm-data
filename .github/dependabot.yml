@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Third-party actions are pinned to commit SHAs with the release in a
+  # comment; this keeps both up to date, grouped into one weekly PR.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
