@@ -1,17 +1,14 @@
 # osrm-data
 
-This repository builds and publishes [OSRM](https://project-osrm.org) road-network datasets for car and
-motorcycle routing, one of each per country or region in [countries.yml](countries.yml) (see "Profiles"). When the [optimaru](https://optimaru.com) API is set up to use optimaru's routing server, that
-server loads these datasets to give road-network travel-time and distance matrices and route geometry for
-vehicle routing and delivery planning.
-A nightly workflow checks each country and profile in countries.yml. It rebuilds the dataset and
-publishes it to S3 when the [OpenStreetMap](https://www.openstreetmap.org) extract, OSRM version,
-routing algorithm or one of our own profiles (by its SHA-256, `profile_sha256` in the manifest) changes.
+This repository builds [OSRM](https://project-osrm.org) road-network datasets for car and motorcycle routing, one of
+each per country or region in [countries.yml](countries.yml), and publishes them to S3. optimaru's routing server loads
+them for the travel-time and distance matrices and route geometry of the [optimaru](https://optimaru.com) API.
 
-Geofabrik's `-latest` link redirects to a dated file such as `south-korea-261122.osm.pbf`.
-The job resolves the link once, then downloads that file and its matching `.md5` checksum.
-Both downloads refer to the same version even if Geofabrik publishes a new extract during the build.
-The job retries a failed request up to four times, 30 seconds to 4 minutes apart.
+A nightly workflow, for each country and profile:
+
+1. resolves Geofabrik's `-latest` link to a dated extract such as `south-korea-261122.osm.pbf` and its `.md5`;
+2. stops when nothing changed: the extract, the OSRM version, the algorithm or our own profile (`profile_sha256`);
+3. downloads, builds and publishes the dataset. A failed request is retried up to four times.
 
 ## Published layout
 
@@ -21,12 +18,11 @@ The job retries a failed request up to four times, 30 seconds to 4 minutes apart
 <profile>/<code>/...               the same for a profile other than car, such as motorcycle/kr/latest.json
 ```
 
-Versions are UTC build timestamps. `latest.json` records the archive's key, SHA-256 and sizes, the OSRM
-version, the algorithm, the profile, the dated source extract's URL and MD5, the build time, the time and peak memory of each
-stage, and the dataset's license and attribution. The data format can change between releases. To load a dataset, use the
-`osrm-bindings` version recorded in `osrm_version`.
-
-Omitting files used only during preprocessing reduces the archive size by about a quarter. Every archive also contains a `NOTICE.txt` with the dataset's license, attribution and source extract.
+- Versions are UTC build timestamps.
+- `latest.json` records the archive's key, SHA-256 and sizes, the OSRM version, the algorithm, the profile, the source
+  extract's URL and MD5, the build time, the time and peak memory of each stage, and the license and attribution.
+- Load a dataset with the `osrm-bindings` version in `osrm_version`; the data format can change between releases.
+- Files only preprocessing needs are left out. Every archive has a `NOTICE.txt` with the license and attribution.
 
 ## Build locally
 
@@ -39,44 +35,37 @@ uv run pytest -m "not e2e" --cov --cov-report=term-missing   # line coverage per
 uv run --group precommit pre-commit run --all-files       # what CI runs: ruff, codespell, ty and all tests
 ```
 
-CI's pytest hook writes `coverage/lcov.info`, and the workflow's last step puts line and function coverage in the
-job summary. It fails when either falls below the minimum set there (`min-lines`, `min-functions`): raise those
-when coverage goes up. Only the `if __name__ == "__main__":` line is left out of the measurement.
+CI fails when line or function coverage falls below `min-lines` / `min-functions` in the workflow; raise them when
+coverage goes up.
 
 ## Profiles
 
-A profile decides which ways a vehicle may use and how fast. The published datasets use OSRM's stock
-`car` profile. [profiles/motorcycle.lua](profiles/motorcycle.lua) is a motorcycle profile for delivery
-motorcycles: it loads the stock car profile of the pinned OSRM version and changes only what differs.
+A profile decides which ways a vehicle may use and how fast. `car` is OSRM's stock profile.
+[profiles/motorcycle.lua](profiles/motorcycle.lua) is for delivery motorcycles: it loads the stock car profile and changes
+only what differs.
 
-- It reads `motorcycle`, then `motor_vehicle`, `vehicle` and `access` tags, and turn restrictions that name motorcycles.
-- It keeps off `motorway`, `motorway_link` and `motorroad=yes` ways unless they allow motorcycles
-  (`motorcycle` or `motor_vehicle` is `yes`, `designated` or `permissive`). Many countries keep small motorcycles off them.
-- It takes a 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg vehicle through size and weight limits, caps speeds at 80 km/h
-  and halves the U-turn penalty.
-- It routes like a delivery motorcycle in town, which goes little faster on a main road than down a side street: main
-  roads get lower speeds than the car's (primary 40 km/h, secondary 35, tertiary 32) and keep to them whatever the
-  speed limit, side streets higher ones (residential and unclassified 28, service 20, living street 18), each traffic
-  light costs 15 seconds instead of 2, and alleys are not penalized. On a test map with a lit primary road and a
-  residential street alongside it, the car keeps to the primary road and the motorcycle takes the side street.
+| | Motorcycle profile |
+| --- | --- |
+| Access tags | `motorcycle`, then `motor_vehicle`, `vehicle`, `access`, and turn restrictions that name motorcycles |
+| Motorways, `motorroad=yes` | avoided unless `motorcycle` or `motor_vehicle` is `yes`, `designated` or `permissive` |
+| Vehicle | 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg; at most 80 km/h; half the U-turn penalty |
+| Main roads | primary 40 km/h, secondary 35, tertiary 32, whatever the speed limit |
+| Side streets | residential and unclassified 28 km/h, service 20, living street 18; alleys are not penalized |
+| Traffic lights | 15 seconds instead of 2 |
 
-Each profile is a dataset of its own, built by a job of its own and published under its own prefix. A country
-gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`), so every country gets both.
-The nightly build has a job per country and profile, about twice as many as with car alone, and osrm-server holds each
-profile's dataset in memory only while it is used.
-Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle`
-uploads it.
+- Every profile is a dataset of its own, with its own build job and prefix.
+- A country gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`).
+- Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle` uploads it.
 
 ## Add a country
 
-Add an entry to [countries.yml](countries.yml), then run the `nightly build` workflow manually
-for the new code with `upload` disabled. Use the time and peak memory in the job summary to check
-whether each stage fits within the runner's limits.
-
-Use a code of 2 to 16 lowercase letters or digits, as required by osrm-server. Use the ISO country
-code, then the subdivision for a region (`usca`, `deby`), or a word where the subdivision has no code
-(`usnortheast`, `insouth`). The dataset also has to be smaller than the memory budget of the osrm-server
-that serves it.
+1. Add an entry to [countries.yml](countries.yml). The code is 2 to 16 lowercase letters or digits (osrm-server requires
+   it): the ISO country code, then the subdivision for a region (`usca`, `deby`), or a word where the subdivision has no
+   code (`usnortheast`, `insouth`).
+2. Run the `nightly build` workflow by hand for the new code with `upload` disabled.
+3. Check the time and peak memory in the job summary against the runner's limits, and the dataset size against the memory
+   budget of the osrm-server that serves it.
+4. Add the country to the table below.
 
 ## Capacity
 
@@ -152,43 +141,31 @@ with OSRM 26.10.0 and the `ch` algorithm in October 2026:
 | Japan | 2446 MiB | 7.6 GiB | 3.4 GiB | 14.9 GiB | 258 min |
 | Italy, Centre (`itcentro`) | — | — | — | — | — |
 
-The October measurements predate the addition of central Italy. The `itcentro` dataset covers
-Tuscany, Umbria, Marche and Lazio, including Florence, where the web routing demos are set.
+`itcentro` covers Tuscany, Umbria, Marche and Lazio, with Florence, where the web routing demos are set. It was added
+after the measurements.
 
-`extract` uses the most memory. Usage depends on the road network: Vietnam needs more
-memory than Australia even though its extract is about a third of the size. Run a test build to measure memory usage for each new country.
-Indonesia, Japan, France, Great Britain, Mexico and the US Northeast are at the limit of what these
-runners can hold: all reach about 15 GiB in `extract`, and Japan's `contract` takes over two and a half
-hours, which leaves about 90 minutes of the job's 350 minute timeout. If a build exceeds the runner’s limits,
-it fails and readers continue using the most recent published version.
-
-The whole of India and Brazil and the US Midwest and South lost their runner, which is how running out of
-memory shows up. The US West built in 187 minutes, but its 8.01 GiB dataset is over osrm-server's default
-`OSRM_MAX_LOADED_GB` of 8, so it could not be served. These are built as smaller Geofabrik regions instead.
-
-A region is its own dataset, so **a route cannot cross its border**, and a reader has to pick the code for
-the coordinates it has. Prefer the largest region that fits, so that a metropolitan area stays in one
-dataset: that is why the US Northeast is whole. Washington D.C. is the known gap, split between Virginia
-and Maryland, with the district itself not built. Only the regions in [countries.yml](countries.yml) are
-built: most US states and India's north-eastern zone, for example, are not.
-
-Geofabrik publishes no `.md5` for the whole of Germany and sends its extract to a mirror, so Germany is built
-by state.
+- `extract` uses the most memory, and the need depends on the road network more than on the extract's size: always run a
+  test build.
+- Indonesia, Japan, France, Great Britain, Mexico and the US Northeast are at the limit: about 15 GiB in `extract`. Japan
+  leaves about 90 minutes of the job's 350 minute timeout. When a build fails, readers keep the last published version.
+- Too large for one build, so split into Geofabrik regions: India, Brazil, the US Midwest and South (out of memory) and
+  the US West (its 8.01 GiB is over osrm-server's default `OSRM_MAX_LOADED_GB` of 8). Germany is built by state because
+  Geofabrik publishes no `.md5` for the whole.
+- **A route cannot cross a region's border**, and a reader picks the code for its coordinates. Prefer the largest region
+  that fits, so a metropolitan area stays in one dataset.
+- Not built: Washington D.C. (its area is split between Virginia and Maryland), most US states, India's north-eastern
+  zone.
 
 ## License
 
 The code in this repository is under the [Apache License 2.0](LICENSE). That license does not cover the
 datasets.
 
-The datasets are databases derived from [OpenStreetMap](https://www.openstreetmap.org/copyright) data,
-© OpenStreetMap contributors, and are made available under the
-[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Anyone who uses them, or
-shows routes, distances or anything else produced from them, must give that attribution, and a database
-derived from them stays under the ODbL. Each `latest.json` and each archive's `NOTICE.txt` carries the license
-and attribution.
+The datasets are derived from [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap
+contributors, and are available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+Anyone who uses them, or shows routes, distances or anything else produced from them, must give that attribution, and a
+database derived from them stays under the ODbL.
 
-The extracts come from [Geofabrik](https://download.geofabrik.de)'s download server. A dataset is rebuilt from
-its extract with the unmodified car profile that ships with `osrm-bindings`, or for a motorcycle dataset with
-[profiles/motorcycle.lua](profiles/motorcycle.lua) on top of it, so the manifest's `source_url`, `source_md5`,
-`osrm_version`, `algorithm` and `profile_sha256` together with this repository are enough to reproduce it.
+The extracts come from [Geofabrik](https://download.geofabrik.de). The manifest's `source_url`, `source_md5`,
+`osrm_version`, `algorithm` and `profile_sha256` together with this repository are enough to reproduce a dataset.
 [OSRM](https://github.com/Project-OSRM/osrm-backend) and its profiles are under the BSD 2-Clause License.
