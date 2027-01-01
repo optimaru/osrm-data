@@ -11,7 +11,6 @@ half-uploaded dataset. A few older versions stay behind for a reader that is
 still downloading one and for rolling back.
 """
 
-import hashlib
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -52,14 +51,6 @@ class Manifest:
     @property
     def key(self) -> str:
         return dataset_key(self.country, self.profile)
-
-
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as file:
-        while chunk := file.read(1 << 20):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 class Store:
@@ -105,36 +96,3 @@ class Store:
         for key in removed:
             self.s3.delete_object(Bucket=self.bucket, Key=key)
         return removed
-
-
-def manifest_for(
-    *,
-    code: str,
-    version: str,
-    algorithm: str,
-    osrm_version: str,
-    archive: Path,
-    dataset_bytes: int,
-    source_url: str,
-    source_md5: str,
-    built_at: str,
-    stages: dict[str, dict[str, float]],
-    profile: str = "car",
-    profile_sha256: str = "",
-) -> Manifest:
-    return Manifest(
-        country=code,
-        version=version,
-        algorithm=algorithm,
-        osrm_version=osrm_version,
-        archive_key=f"{dataset_key(code, profile)}/{version}/{code}.tar.zst",
-        archive_bytes=archive.stat().st_size,
-        archive_sha256=_sha256(archive),
-        dataset_bytes=dataset_bytes,
-        source_url=source_url,
-        source_md5=source_md5,
-        built_at=built_at,
-        stages=stages,
-        profile=profile,
-        profile_sha256=profile_sha256,
-    )

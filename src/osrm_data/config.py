@@ -34,6 +34,23 @@ def dataset_key(code: str, profile: str) -> str:
     return code if profile == "car" else f"{profile}/{code}"
 
 
+@dataclass(frozen=True)
+class Dataset:
+    """What one build makes: a country's road network for one profile."""
+
+    country: Country
+    profile: str
+
+    @property
+    def key(self) -> str:
+        return dataset_key(self.country.code, self.profile)
+
+    @property
+    def directory(self) -> str:
+        """Its directory in the workdir: `kr` for the car profile, `kr-motorcycle` for another."""
+        return self.country.code if self.profile == "car" else f"{self.country.code}-{self.profile}"
+
+
 def load_countries(path: Path) -> dict[str, Country]:
     raw = yaml.safe_load(path.read_text())
     source = raw["source"].rstrip("/")

@@ -5,10 +5,7 @@ name: lint and test
 
 on:
   push:
-    branches:
-      - "**"
-    tags-ignore:
-      - "*"
+    branches: [main]
   pull_request:
 
 permissions:
