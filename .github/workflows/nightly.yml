@@ -1,6 +1,6 @@
 name: nightly build
 
-# Rebuilds every (country, profile) dataset whose extract changed and publishes it to S3.
+# Rebuilds every (country, profile) dataset whose inputs changed and publishes it to S3.
 #
 # Required repository configuration:
 #   environment `prod`, variable AWS_ROLE_ARN    role assumed through OIDC

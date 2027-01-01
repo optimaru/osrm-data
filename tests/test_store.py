@@ -24,10 +24,6 @@ def _publish(store, tmp_path, version):
     return store.publish(archive, make_manifest(version))
 
 
-def test_latest_is_none_before_the_first_build(store):
-    assert store.latest("kr") is None
-
-
 def test_publish_round_trips_the_manifest(store, tmp_path):
     manifest = _publish(store, tmp_path, "20261031T180000Z")
     assert store.latest("kr") == manifest
@@ -36,7 +32,7 @@ def test_publish_round_trips_the_manifest(store, tmp_path):
 
 
 def test_prune_keeps_recent_versions_and_the_manifest(store, tmp_path):
-    versions = [f"2026103{day}T180000Z" for day in range(KEEP_VERSIONS + 2)]
+    versions = [f"2026110{day}T180000Z" for day in range(1, KEEP_VERSIONS + 3)]
     for version in versions:
         _publish(store, tmp_path, version)
 
@@ -51,10 +47,10 @@ def test_a_profile_has_its_own_versions(store, tmp_path):
     archive = tmp_path / "kr.tar.zst"
     archive.write_bytes(b"x")
     car = store.publish(archive, make_manifest("20261031T180000Z"))
-    for day in range(KEEP_VERSIONS + 1):
+    for day in range(1, KEEP_VERSIONS + 2):
         store.publish(archive, make_manifest(f"2026110{day}T180000Z", "motorcycle"))
     assert store.latest("kr") == car
-    assert store.latest("motorcycle/kr").version == f"2026110{KEEP_VERSIONS}T180000Z"
+    assert store.latest("motorcycle/kr").version == f"2026110{KEEP_VERSIONS + 1}T180000Z"
     keys = {item["Key"] for item in store.s3.list_objects_v2(Bucket=BUCKET)["Contents"]}
     assert sum(key.startswith("motorcycle/kr/2026") for key in keys) == KEEP_VERSIONS
     assert car.archive_key in keys

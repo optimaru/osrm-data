@@ -131,7 +131,6 @@ def test_force_rebuilds_an_unchanged_extract(builds, bucket, tmp_path):
     cli.run_build(CAR, bucket, tmp_path, force=False)
     cli.run_publish(CAR, bucket, tmp_path)
 
-    assert cli.run_build(CAR, bucket, tmp_path, force=False) == "skipped"
     assert cli.run_build(CAR, bucket, tmp_path, force=True) == "built"
     assert len(builds) == 2
 

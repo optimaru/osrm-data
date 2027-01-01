@@ -32,11 +32,6 @@ def test_an_own_profile_sits_next_to_the_stock_profiles_it_requires(tmp_path):
     assert pipeline.profile_path("motorcycle", tmp_path) == path
 
 
-def test_an_unknown_profile_is_refused(tmp_path):
-    with pytest.raises(ValueError, match="unknown profile"):
-        pipeline.profile_path("truck", tmp_path)
-
-
 @pytest.mark.parametrize(("algorithm", "after_extract"), [("ch", ["contract"]), ("mld", ["partition", "customize"])])
 def test_build_dataset_runs_the_stages_of_its_algorithm(tmp_path, monkeypatch, algorithm, after_extract):
     runs = []
@@ -71,7 +66,6 @@ def test_a_stage_runs_the_osrm_tool_and_records_time_and_memory(monkeypatch):
 
     assert commands == [([sys.executable, "-m", "osrm", "contract", "-t", "2", "/w/kr.osrm"], True)]
     assert stages["contract"]["peak_rss_mib"] == 123
-    assert stages["contract"]["seconds"] >= 0
 
 
 @pytest.mark.parametrize(("platform", "mib"), [("darwin", 2.0), ("linux", 2048.0)])

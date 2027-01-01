@@ -49,28 +49,29 @@ only what differs.
 | Access tags | `motorcycle`, then `motor_vehicle`, `vehicle`, `access`, and turn restrictions that name motorcycles |
 | Motorways, `motorroad=yes` | avoided unless `motorcycle` or `motor_vehicle` is `yes`, `designated` or `permissive` |
 | Vehicle | 1.5 m high, 0.9 m wide, 2.2 m long, 300 kg; at most 80 km/h; half the U-turn penalty |
-| Main roads | primary 40 km/h, secondary 35, tertiary 32, whatever the speed limit |
+| Main roads | at most 40 km/h on primary, 35 on secondary and 32 on tertiary roads, even where the speed limit is higher |
 | Side streets | residential and unclassified 28 km/h, service 20, living street 18; alleys are not penalized |
 | Traffic lights | 15 seconds instead of 2 |
 
 - Every profile is a dataset of its own, with its own build job and prefix.
 - A country gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`).
-- Locally, `build --profile motorcycle` builds in `<workdir>/<code>-motorcycle` and `publish --profile motorcycle` uploads it.
+- Locally, `build kr --profile motorcycle` builds in `<workdir>/kr-motorcycle`, and
+  `publish kr --profile motorcycle --bucket NAME` with the same `--workdir` uploads it.
 
 ## Add a country
 
-1. Add an entry to [countries.yml](countries.yml). The code is 2 to 16 lowercase letters or digits (osrm-server requires
-   it): the ISO country code, then the subdivision for a region (`usca`, `deby`), or a word where the subdivision has no
-   code (`usnortheast`, `insouth`).
+1. Add an entry to [countries.yml](countries.yml). The code is 2 to 16 lowercase letters or digits (the routing server
+   requires it): the ISO country code, then the subdivision for a region (`usca`, `deby`), or a word where the
+   subdivision has no code (`usnortheast`, `insouth`).
 2. Run the `nightly build` workflow by hand for the new code with `upload` disabled.
 3. Check the time and peak memory in the job summary against the runner's limits, and the dataset size against the memory
-   budget of the osrm-server that serves it.
+   budget of the routing server that serves it.
 4. Add the country to the table below.
 
 ## Capacity
 
-Builds run on GitHub-hosted runners with 16 GB of memory and four cores, plus 16 GB of swap. Measured
-with OSRM 26.10.0 and the `ch` algorithm in October 2026:
+Builds run on GitHub-hosted runners with 16 GB of memory and four cores, plus 16 GB of swap. Measured for
+the car profile with OSRM 26.10.0 and the `ch` algorithm in October 2026:
 
 | Country | Extract | Dataset | Archive | Peak memory | Job time |
 | --- | --- | --- | --- | --- | --- |
@@ -146,11 +147,12 @@ after the measurements.
 
 - `extract` uses the most memory, and the need depends on the road network more than on the extract's size: always run a
   test build.
-- Indonesia, Japan, France, Great Britain, Mexico and the US Northeast are at the limit: about 15 GiB in `extract`. Japan
-  leaves about 90 minutes of the job's 350 minute timeout. When a build fails, readers keep the last published version.
+- Indonesia, Japan, France, Great Britain, Mexico and the US Northeast are at the limit: about 15 GiB in `extract`.
+  Japan's car build leaves about 90 minutes of the job's 350 minute timeout. When a build fails, readers keep the last
+  published version.
 - Too large for one build, so split into Geofabrik regions: India, Brazil, the US Midwest and South (out of memory) and
-  the US West (its 8.01 GiB is over osrm-server's default `OSRM_MAX_LOADED_GB` of 8). Germany is built by state because
-  Geofabrik publishes no `.md5` for the whole.
+  the US West (its 8.01 GiB is over the routing server's default memory budget of 8 GB). Germany is built by state
+  because Geofabrik publishes no `.md5` for the whole.
 - **A route cannot cross a region's border**, and a reader picks the code for its coordinates. Prefer the largest region
   that fits, so a metropolitan area stays in one dataset.
 - Not built: Washington D.C. (its area is split between Virginia and Maryland), most US states, India's north-eastern

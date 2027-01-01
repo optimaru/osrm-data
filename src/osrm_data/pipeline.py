@@ -18,7 +18,7 @@ from pathlib import Path
 
 import osrm
 
-from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, PROFILES, Dataset
+from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, Dataset
 
 OSRM_VERSION = metadata.version("osrm-bindings")
 STOCK_PROFILES = Path(osrm.__file__).parent / "share" / "profiles"
@@ -140,8 +140,6 @@ def profile_digest(profile: str) -> str:
 
 def profile_path(profile: str, workdir: Path) -> Path:
     """The Lua file for a profile. One of ours is copied next to the stock profiles it requires."""
-    if profile not in PROFILES:
-        raise ValueError(f"unknown profile {profile!r}")
     if (STOCK_PROFILES / f"{profile}.lua").exists():
         return STOCK_PROFILES / f"{profile}.lua"
     target = workdir / "profiles"

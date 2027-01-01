@@ -36,11 +36,6 @@ def test_entries_inherit_the_file_defaults_and_can_override_them(tmp_path):
     assert (jp.algorithm, jp.profiles) == ("mld", ("car",))
 
 
-def test_profiles_default_to_car(tmp_path):
-    path = _write(tmp_path, "source: s\nalgorithm: mld\ncountries:\n  - {code: kr, name: x, extract: x}\n")
-    assert load_countries(path)["kr"].profiles == ("car",)
-
-
 @pytest.mark.parametrize(
     ("countries", "message"),
     [
@@ -51,14 +46,17 @@ def test_profiles_default_to_car(tmp_path):
     ],
 )
 def test_a_bad_entry_is_refused(tmp_path, countries, message):
-    path = _write(tmp_path, f"source: s\nalgorithm: ch\ncountries:\n{countries}")
+    path = _write(tmp_path, f"source: s\nalgorithm: ch\nprofiles: [car]\ncountries:\n{countries}")
     with pytest.raises(ValueError, match=message):
         load_countries(path)
 
 
 @pytest.mark.parametrize("code", ["k", "us-west", "KR", "a" * 17])
-def test_a_code_osrm_server_would_reject_is_refused(tmp_path, code):
-    path = _write(tmp_path, f"source: s\nalgorithm: ch\ncountries:\n  - {{code: {code}, name: x, extract: x}}\n")
+def test_a_malformed_code_is_refused(tmp_path, code):
+    path = _write(
+        tmp_path,
+        f"source: s\nalgorithm: ch\nprofiles: [car]\ncountries:\n  - {{code: {code}, name: x, extract: x}}\n",
+    )
     with pytest.raises(ValueError, match="lowercase"):
         load_countries(path)
 

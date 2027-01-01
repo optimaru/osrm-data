@@ -2,7 +2,7 @@
 
 python -m osrm_data matrix                    print every (country, profile) as a JSON array
 python -m osrm_data matrix --only "kr jp"     the same for a subset, rejecting unknown codes
-python -m osrm_data build kr --bucket NAME    build kr in the workdir if its extract changed
+python -m osrm_data build kr --bucket NAME    build kr in the workdir if its inputs changed
 python -m osrm_data build kr                  build without touching S3
 python -m osrm_data build kr --profile motorcycle
                                               build another profile (car by default)
