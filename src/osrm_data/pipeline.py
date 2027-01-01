@@ -18,7 +18,7 @@ from pathlib import Path
 
 import osrm
 
-from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, PROFILES, Country
+from osrm_data.config import DATA_ATTRIBUTION, DATA_LICENSE, DATA_LICENSE_URL, Dataset
 
 OSRM_VERSION = metadata.version("osrm-bindings")
 STOCK_PROFILES = Path(osrm.__file__).parent / "share" / "profiles"
@@ -47,9 +47,9 @@ class Extract:
     md5: str
 
 
-def notice(country: Country, extract: Extract, profile: str = "car") -> str:
+def notice(dataset: Dataset, extract: Extract) -> str:
     return (
-        f"OSRM road network dataset for {country.name}, {profile} profile.\n"
+        f"OSRM road network dataset for {dataset.country.name}, {dataset.profile} profile.\n"
         "\n"
         f"Derived from OpenStreetMap data, {DATA_ATTRIBUTION}\n"
         "(https://www.openstreetmap.org/copyright), and made available under the\n"
@@ -57,7 +57,7 @@ def notice(country: Country, extract: Extract, profile: str = "car") -> str:
         "Any use must keep this notice and give that attribution.\n"
         "\n"
         f"Source extract: {extract.url} (MD5 {extract.md5})\n"
-        f"Built with OSRM {OSRM_VERSION} ({country.algorithm}) by https://github.com/optimaru/osrm-data\n"
+        f"Built with OSRM {OSRM_VERSION} ({dataset.country.algorithm}) by https://github.com/optimaru/osrm-data\n"
     )
 
 
@@ -140,8 +140,6 @@ def profile_digest(profile: str) -> str:
 
 def profile_path(profile: str, workdir: Path) -> Path:
     """The Lua file for a profile. One of ours is copied next to the stock profiles it requires."""
-    if profile not in PROFILES:
-        raise ValueError(f"unknown profile {profile!r}")
     if (STOCK_PROFILES / f"{profile}.lua").exists():
         return STOCK_PROFILES / f"{profile}.lua"
     target = workdir / "profiles"
@@ -150,17 +148,15 @@ def profile_path(profile: str, workdir: Path) -> Path:
     return target / f"{profile}.lua"
 
 
-def build_dataset(
-    country: Country, pbf: Path, threads: int, profile: str = "car"
-) -> tuple[Path, dict[str, dict[str, float]]]:
+def build_dataset(dataset: Dataset, pbf: Path, threads: int) -> tuple[Path, dict[str, dict[str, float]]]:
     """Runs the OSRM toolchain and returns the dataset base path and per-stage measurements."""
     stages: dict[str, dict[str, float]] = {}
     workdir = pbf.parent
-    _run_stage("extract", "-p", profile_path(profile, workdir), "-t", threads, pbf, stages=stages)
+    _run_stage("extract", "-p", profile_path(dataset.profile, workdir), "-t", threads, pbf, stages=stages)
     pbf.unlink()
 
-    base = workdir / f"{country.code}.osrm"
-    if country.algorithm == "ch":
+    base = workdir / f"{dataset.country.code}.osrm"
+    if dataset.country.algorithm == "ch":
         _run_stage("contract", "-t", threads, base, stages=stages)
     else:
         _run_stage("partition", "-t", threads, base, stages=stages)
@@ -189,12 +185,12 @@ def package(base: Path, archive: Path, threads: int, notice_text: str) -> int:
     return size
 
 
-def build(country: Country, extract: Extract, workdir: Path, profile: str = "car") -> Build:
+def build(dataset: Dataset, extract: Extract, workdir: Path) -> Build:
     workdir.mkdir(parents=True, exist_ok=True)
     threads = os.cpu_count() or 1
-    pbf = workdir / f"{country.code}.osm.pbf"
+    pbf = workdir / f"{dataset.country.code}.osm.pbf"
     download(extract, pbf)
-    base, stages = build_dataset(country, pbf, threads, profile)
-    archive = workdir / f"{country.code}.tar.zst"
-    size = package(base, archive, threads, notice(country, extract, profile))
+    base, stages = build_dataset(dataset, pbf, threads)
+    archive = workdir / f"{dataset.country.code}.tar.zst"
+    size = package(base, archive, threads, notice(dataset, extract))
     return Build(archive=archive, dataset_bytes=size, stages=stages)

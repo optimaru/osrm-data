@@ -1,7 +1,7 @@
 # osrm-data
 
-Nightly per-country OSRM datasets (car profile, plus motorcycle where countries.yml lists it) built from Geofabrik extracts and published to S3 for
-osrm-server. This repository is public.
+Nightly per-country OSRM datasets (car and motorcycle profiles) built from Geofabrik extracts and published to
+S3 for the routing server. This repository is public.
 
 ## Commands
 
@@ -13,10 +13,12 @@ uv run --group precommit pre-commit run --all-files     # what CI runs: ruff, co
 uv run python -m osrm_data build kr --workdir /tmp/osrm # local build, uploads nothing
 ```
 
-- `osrm-bindings` is pinned exactly and recorded in every manifest; `optimaru/osrm-server` must pin the same
-  version. Bump it here first, let the datasets rebuild, then bump osrm-server.
-- The `nightly build` workflow assumes an AWS role, so it must never run on `pull_request`.
-- Country codes must match `[a-z0-9]{2,16}` (osrm-server accepts only that).
+- `osrm-bindings` is pinned exactly and recorded in every manifest; the routing server must pin the same
+  version. Bump it here first, let the datasets rebuild, then bump the routing server.
+- The `nightly build` workflow assumes an AWS role, so it must never run on `pull_request`. It runs the code on
+  main every night and publishes to the production bucket, so a merge takes effect with the next run. Try a
+  change to the pipeline or a profile first with a manual run of one country and `upload` off.
+- Country codes must match `[a-z0-9]{2,16}` (the routing server accepts only that).
 
 ## Keeping docs in sync
 
@@ -24,8 +26,7 @@ uv run python -m osrm_data build kr --workdir /tmp/osrm # local build, uploads n
   README in the same PR (the Capacity table lists every country in countries.yml).
 - Before finishing, grep the README, countries.yml comments and workflow comments for every name you touched
   and check each claim against the code.
-- If the change affects what the public homepage (`optimaru/homepage`) says, note in the PR that it needs
-  updating.
+- If the change affects what the public homepage says, note in the PR that it needs updating.
 
 ## Owner policies
 

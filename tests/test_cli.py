@@ -1,3 +1,4 @@
+import hashlib
 import json
 
 import boto3
@@ -5,13 +6,12 @@ import pytest
 from moto import mock_aws
 
 from osrm_data import __main__ as cli
-from osrm_data.config import Country
-from osrm_data.pipeline import Build, Extract
+from osrm_data.config import Country, Dataset
+from osrm_data.pipeline import Build, profile_digest
 from osrm_data.store import Store
+from tests.conftest import CAR, EXTRACT, KR, MOTORCYCLE, make_manifest
 
-KR = Country(code="kr", name="South Korea", url="https://example.test/kr-latest.osm.pbf", algorithm="ch")
 MC = Country(code="mc", name="Monaco", url="https://example.test/mc-latest.osm.pbf", algorithm="mld")
-EXTRACT = Extract(url="https://example.test/kr-261122.osm.pbf", md5="abc")
 
 
 @pytest.fixture
@@ -19,10 +19,10 @@ def builds(monkeypatch):
     """Replaces the extract server and the OSRM toolchain; records each build."""
     calls = []
 
-    def fake_build(country, extract, workdir, profile):
-        calls.append((country.code, profile, workdir))
+    def fake_build(dataset, extract, workdir):
+        calls.append((dataset, workdir))
         workdir.mkdir(parents=True)
-        archive = workdir / f"{country.code}.tar.zst"
+        archive = workdir / f"{dataset.country.code}.tar.zst"
         archive.write_bytes(b"dataset")
         return Build(archive=archive, dataset_bytes=7, stages={"extract": {"seconds": 1.5, "peak_rss_mib": 20}})
 
@@ -39,9 +39,29 @@ def bucket():
         yield "test-bucket"
 
 
-def test_workdir_for_keeps_profiles_apart(tmp_path):
-    assert cli.workdir_for(tmp_path, KR, "car") == tmp_path / "kr"
-    assert cli.workdir_for(tmp_path, KR, "motorcycle") == tmp_path / "kr-motorcycle"
+@pytest.mark.parametrize(
+    ("manifest", "md5", "expected"),
+    [
+        (None, "abc", False),
+        (make_manifest(), "abc", True),
+        (make_manifest(), "changed", False),
+        (make_manifest(algorithm="mld"), "abc", False),
+        # A new OSRM release must rebuild data even when the map did not change.
+        (make_manifest(osrm_version="0.0.0"), "abc", False),
+    ],
+)
+def test_is_current(manifest, md5, expected):
+    assert cli.is_current(manifest, CAR, md5) is expected
+
+
+def test_a_change_to_our_own_profile_rebuilds_its_datasets():
+    built = make_manifest(profile="motorcycle", profile_sha256=profile_digest("motorcycle"))
+    assert cli.is_current(built, MOTORCYCLE, "abc")
+    # Published before the profile was hashed, or with an older profile.
+    assert not cli.is_current(make_manifest(profile="motorcycle"), MOTORCYCLE, "abc")
+    assert not cli.is_current(make_manifest(profile="motorcycle", profile_sha256="old"), MOTORCYCLE, "abc")
+    # The stock car profile has no digest: it changes with the OSRM version.
+    assert profile_digest("car") == ""
 
 
 def test_summarize_appends_a_stage_table_to_the_job_summary(tmp_path, monkeypatch, capsys):
@@ -49,7 +69,7 @@ def test_summarize_appends_a_stage_table_to_the_job_summary(tmp_path, monkeypatc
     summary.write_text("before\n")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
 
-    cli.summarize(KR, "built", {"extract": {"seconds": 1.5, "peak_rss_mib": 20}}, profile="motorcycle")
+    cli.summarize(MOTORCYCLE, "built", {"extract": {"seconds": 1.5, "peak_rss_mib": 20}})
 
     expected = (
         "### South Korea (motorcycle/kr): built\n"
@@ -64,7 +84,7 @@ def test_summarize_appends_a_stage_table_to_the_job_summary(tmp_path, monkeypatc
 
 def test_summarize_without_stages_or_a_job_summary_only_prints(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    cli.summarize(KR, "unchanged, skipped")
+    cli.summarize(CAR, "unchanged, skipped")
     assert capsys.readouterr().out.strip() == "### South Korea (kr): unchanged, skipped"
 
 
@@ -77,28 +97,57 @@ def test_a_local_build_writes_the_manifest_and_needs_no_bucket(builds, tmp_path,
     stale.parent.mkdir()
     stale.write_text("from a previous build")
 
-    assert cli.run_build(KR, None, tmp_path, force=False) == "built"
+    assert cli.run_build(CAR, None, tmp_path, force=False) == "built"
 
     assert not stale.exists()
     manifest = json.loads((tmp_path / "kr" / cli.MANIFEST_FILE).read_text())
     assert manifest["country"] == "kr"
     assert manifest["source_url"] == EXTRACT.url and manifest["source_md5"] == "abc"
     assert manifest["archive_key"] == f"kr/{manifest['version']}/kr.tar.zst"
+    assert manifest["archive_bytes"] == 7
+    assert manifest["archive_sha256"] == hashlib.sha256(b"dataset").hexdigest()
     assert manifest["stages"] == {"extract": {"seconds": 1.5, "peak_rss_mib": 20}}
 
 
-def test_force_rebuilds_an_unchanged_extract(builds, bucket, tmp_path):
-    cli.run_build(KR, bucket, tmp_path, force=False)
-    cli.run_publish(KR, bucket, tmp_path)
+def test_build_touches_nothing_until_publish(builds, bucket, tmp_path):
+    assert cli.run_build(CAR, bucket, tmp_path, force=False) == "built"
+    assert Store(bucket).latest("kr") is None
 
-    assert cli.run_build(KR, bucket, tmp_path, force=False) == "skipped"
-    assert cli.run_build(KR, bucket, tmp_path, force=True) == "built"
+    assert cli.run_publish(CAR, bucket, tmp_path) == "published"
+    published = Store(bucket).latest("kr")
+    assert published is not None and (published.source_url, published.source_md5) == (EXTRACT.url, "abc")
+    assert Store(bucket).s3.get_object(Bucket=bucket, Key=published.archive_key)["Body"].read() == b"dataset"
+
+
+def test_a_skipped_build_leaves_nothing_to_publish(builds, bucket, tmp_path):
+    cli.run_build(CAR, bucket, tmp_path, force=False)
+    cli.run_publish(CAR, bucket, tmp_path)
+
+    assert cli.run_build(CAR, bucket, tmp_path, force=False) == "skipped"
+    assert cli.run_publish(CAR, bucket, tmp_path) == "skipped"
+
+
+def test_force_rebuilds_an_unchanged_extract(builds, bucket, tmp_path):
+    cli.run_build(CAR, bucket, tmp_path, force=False)
+    cli.run_publish(CAR, bucket, tmp_path)
+
+    assert cli.run_build(CAR, bucket, tmp_path, force=True) == "built"
     assert len(builds) == 2
 
 
-def test_publish_without_a_build_uploads_nothing(bucket, tmp_path):
-    assert cli.run_publish(KR, bucket, tmp_path) == "skipped"
-    assert "Contents" not in Store(bucket).s3.list_objects_v2(Bucket=bucket)
+def test_each_profile_is_built_and_published_on_its_own(builds, bucket, tmp_path):
+    assert cli.run_build(MOTORCYCLE, bucket, tmp_path, force=False) == "built"
+    # The car dataset was not built, so there is nothing for it to publish.
+    assert cli.run_publish(CAR, bucket, tmp_path) == "skipped"
+    assert cli.run_publish(MOTORCYCLE, bucket, tmp_path) == "published"
+
+    store = Store(bucket)
+    assert store.latest("kr") is None
+    motorcycle = store.latest("motorcycle/kr")
+    assert motorcycle is not None and motorcycle.profile == "motorcycle"
+    assert motorcycle.archive_key.startswith("motorcycle/kr/")
+    # Its manifest does not make the car build look current.
+    assert cli.run_build(CAR, bucket, tmp_path, force=False) == "built"
 
 
 def _main(monkeypatch, *argv):
@@ -107,12 +156,15 @@ def _main(monkeypatch, *argv):
     cli.main()
 
 
-def test_the_matrix_lists_every_country_by_code(monkeypatch, capsys):
+def test_the_matrix_lists_every_profile_of_a_country(monkeypatch, capsys):
     _main(monkeypatch, "matrix")
     assert json.loads(capsys.readouterr().out) == [
         {"country": "kr", "profile": "car"},
+        {"country": "kr", "profile": "motorcycle"},
         {"country": "mc", "profile": "car"},
     ]
+    _main(monkeypatch, "matrix", "--only", "mc")
+    assert json.loads(capsys.readouterr().out) == [{"country": "mc", "profile": "car"}]
 
 
 def test_the_matrix_refuses_unknown_codes(monkeypatch, capsys):
@@ -124,7 +176,7 @@ def test_the_matrix_refuses_unknown_codes(monkeypatch, capsys):
 
 def test_main_builds_and_publishes_the_named_country(builds, bucket, tmp_path, monkeypatch):
     _main(monkeypatch, "build", "mc", "--workdir", str(tmp_path), "--profile", "motorcycle")
-    assert builds == [("mc", "motorcycle", tmp_path / "mc-motorcycle")]
+    assert builds == [(Dataset(MC, "motorcycle"), tmp_path / "mc-motorcycle")]
 
     _main(monkeypatch, "publish", "mc", "--bucket", bucket, "--workdir", str(tmp_path), "--profile", "motorcycle")
     published = Store(bucket).latest("motorcycle/mc")

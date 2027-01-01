@@ -9,7 +9,7 @@ import yaml
 ALGORITHMS = ("ch", "mld")
 # car is OSRM's stock profile; the others are in profiles/.
 PROFILES = ("car", "motorcycle")
-# osrm-server puts a code in URLs and S3 keys and accepts only this shape.
+# The routing server puts a code in URLs and S3 keys and accepts only this shape.
 CODE = re.compile(r"[a-z0-9]{2,16}")
 
 # A dataset is a database derived from OpenStreetMap, so it carries OpenStreetMap's
@@ -34,6 +34,23 @@ def dataset_key(code: str, profile: str) -> str:
     return code if profile == "car" else f"{profile}/{code}"
 
 
+@dataclass(frozen=True)
+class Dataset:
+    """What one build makes: a country's road network for one profile."""
+
+    country: Country
+    profile: str
+
+    @property
+    def key(self) -> str:
+        return dataset_key(self.country.code, self.profile)
+
+    @property
+    def directory(self) -> str:
+        """Its directory in the workdir: `kr` for the car profile, `kr-motorcycle` for another."""
+        return self.country.code if self.profile == "car" else f"{self.country.code}-{self.profile}"
+
+
 def load_countries(path: Path) -> dict[str, Country]:
     raw = yaml.safe_load(path.read_text())
     source = raw["source"].rstrip("/")
@@ -50,7 +67,7 @@ def load_countries(path: Path) -> dict[str, Country]:
         # A profile's datasets sit under a top-level prefix named after it.
         if code in PROFILES:
             raise ValueError(f"{code}: a code cannot be a profile name")
-        profiles = tuple(entry.get("profiles", raw.get("profiles", ["car"])))
+        profiles = tuple(entry.get("profiles", raw["profiles"]))
         if unknown := set(profiles) - set(PROFILES):
             raise ValueError(f"{code}: unknown profiles {sorted(unknown)}")
         countries[code] = Country(

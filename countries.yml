@@ -17,6 +17,7 @@ algorithm: ch
 # `profiles`. Each profile is a job of its own in the nightly build.
 profiles: [car, motorcycle]
 countries:
+  # Asia and Oceania.
   - code: kr
     name: South Korea
     extract: asia/south-korea
@@ -44,6 +45,21 @@ countries:
   - code: jp
     name: Japan
     extract: asia/japan
+  - code: mn
+    name: Mongolia
+    extract: asia/mongolia
+  - code: kh
+    name: Cambodia
+    extract: asia/cambodia
+  - code: la
+    name: Laos
+    extract: asia/laos
+  - code: bd
+    name: Bangladesh
+    extract: asia/bangladesh
+  - code: nz
+    name: New Zealand
+    extract: australia-oceania/new-zealand
   # Middle East and Central Asia.
   - code: gcc
     name: Gulf Cooperation Council
@@ -60,22 +76,6 @@ countries:
   - code: kz
     name: Kazakhstan
     extract: asia/kazakhstan
-  # Asia and Oceania.
-  - code: mn
-    name: Mongolia
-    extract: asia/mongolia
-  - code: kh
-    name: Cambodia
-    extract: asia/cambodia
-  - code: la
-    name: Laos
-    extract: asia/laos
-  - code: bd
-    name: Bangladesh
-    extract: asia/bangladesh
-  - code: nz
-    name: New Zealand
-    extract: australia-oceania/new-zealand
   # India, too large as a whole.
   - code: insouth
     name: India, southern zone
@@ -120,8 +120,8 @@ countries:
   - code: ro
     name: Romania
     extract: europe/romania
-  # Italy's centre (Tuscany, Umbria, Marche, Lazio) holds Florence, where the routing demos of optimaru/web
-  # are set. The whole country is not built yet.
+  # Italy's centre (Tuscany, Umbria, Marche, Lazio) holds Florence, where the web routing demos are set.
+  # The whole country is not built yet.
   - code: itcentro
     name: Italy, Centre
     extract: europe/italy/centro
@@ -165,7 +165,7 @@ countries:
     name: Alberta
     extract: north-america/canada/alberta
   # United States. The Northeast stays whole because New York spans three states. The Midwest and South run out of
-  # memory, and the West fits but exceeds osrm-server's default memory budget, so those are built by state.
+  # memory, and the West fits but exceeds the routing server's default memory budget, so those are built by state.
   - code: usnortheast
     name: United States, Northeast
     extract: north-america/us-northeast
