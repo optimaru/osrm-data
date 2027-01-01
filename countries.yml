@@ -12,15 +12,17 @@ source: https://download.geofabrik.de
 # ch answers distance matrices about five times faster than mld, and a matrix is
 # what the route optimizer asks for. mld preprocesses about ten times faster.
 algorithm: ch
-# Each profile is a dataset of its own: car is OSRM's stock profile, motorcycle is
-# profiles/motorcycle.lua. Every country gets both; a country can narrow them with its own
-# `profiles`. Each profile is a job of its own in the nightly build.
+# Each profile is a dataset of its own: car and foot are OSRM's stock profiles, motorcycle is
+# profiles/motorcycle.lua. Every country gets car and motorcycle; a country can have others with its
+# own `profiles`. Each profile is a job of its own in the nightly build.
 profiles: [car, motorcycle]
 countries:
   # Asia and Oceania.
   - code: kr
     name: South Korea
     extract: asia/south-korea
+    # foot: the delivery planner bundles doors a driver can walk between.
+    profiles: [car, motorcycle, foot]
   - code: my
     name: Malaysia, Singapore and Brunei
     extract: asia/malaysia-singapore-brunei

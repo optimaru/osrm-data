@@ -7,8 +7,8 @@ from pathlib import Path
 import yaml
 
 ALGORITHMS = ("ch", "mld")
-# car is OSRM's stock profile; the others are in profiles/.
-PROFILES = ("car", "motorcycle")
+# car and foot are OSRM's stock profiles; the others are in profiles/.
+PROFILES = ("car", "motorcycle", "foot")
 # The routing server puts a code in URLs and S3 keys and accepts only this shape.
 CODE = re.compile(r"[a-z0-9]{2,16}")
 

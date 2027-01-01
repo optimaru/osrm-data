@@ -1,6 +1,6 @@
 # osrm-data
 
-Nightly per-country OSRM datasets (car and motorcycle profiles) built from Geofabrik extracts and published to
+Nightly per-country OSRM datasets (car and motorcycle profiles, foot for Korea) built from Geofabrik extracts and published to
 S3 for the routing server. This repository is public.
 
 ## Commands

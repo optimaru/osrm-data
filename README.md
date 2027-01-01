@@ -1,7 +1,7 @@
 # osrm-data
 
 This repository builds [OSRM](https://project-osrm.org) road-network datasets for car and motorcycle routing, one of
-each per country or region in [countries.yml](countries.yml), and publishes them to S3. optimaru's routing server loads
+each per country or region in [countries.yml](countries.yml), and for walking in Korea, and publishes them to S3. optimaru's routing server loads
 them for the travel-time and distance matrices and route geometry of the [optimaru](https://optimaru.com) API.
 
 A nightly workflow, for each country and profile:
@@ -40,7 +40,7 @@ coverage goes up.
 
 ## Profiles
 
-A profile decides which ways a vehicle may use and how fast. `car` is OSRM's stock profile.
+A profile decides which ways a vehicle may use and how fast. `car` and `foot` are OSRM's stock profiles.
 [profiles/motorcycle.lua](profiles/motorcycle.lua) is for delivery motorcycles: it loads the stock car profile and changes
 only what differs.
 
@@ -55,6 +55,7 @@ only what differs.
 
 - Every profile is a dataset of its own, with its own build job and prefix.
 - A country gets the profiles in its `profiles` entry, or the top-level `profiles` (`[car, motorcycle]`).
+  Korea also gets `foot`: delivery planning uses it to find doors a driver can walk between.
 - Locally, `build kr --profile motorcycle` builds in `<workdir>/kr-motorcycle`, and
   `publish kr --profile motorcycle --bucket NAME` with the same `--workdir` uploads it.
 
