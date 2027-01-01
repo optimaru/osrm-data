@@ -23,7 +23,7 @@ on:
         required: false
         default: ""
       force:
-        description: Rebuild even if the extract is unchanged
+        description: Rebuild even if the inputs are unchanged
         type: boolean
         default: false
       upload:
